@@ -1,3 +1,36 @@
+<!-- template-only:start -->
+> **這是模板 repo。** 用 `new-project.sh` 建立新專案時，這一段與下面的 `rust-template` 都會被換掉。
+
+## 動機
+
+用 prompt 請 AI 從無到有建立這類專案，要花大量 token，也要等很久。但每個專案其實有一大半東西是一樣的
+（伺服器、權限、HTTPS、自動發佈、線上更新、啟動腳本），所以把它做成模板：**只描述專案獨有的部分**。
+
+設計背景與取捨見 [TEMPLATE-DESIGN.md](TEMPLATE-DESIGN.md)。
+
+## 何時使用
+
+要用同樣的架構做一個新 app，例如叫 `app1`（GitHub 上也是 `app1`），就用這個模板從無開始，快速建立。
+不一定是網頁應用：背景服務也適用，網頁固定保留當作設定與狀態介面。
+
+## 如何使用
+
+```bash
+git clone https://github.com/snowray712000/rust-template.git
+rust-template/new-project.sh app1          # 建在旁邊的 ../app1，名稱、環境變數、標頭、port、owner 全部換好並 git init
+cd ../app1
+cargo test && cargo build --release && script/e2e-update.sh
+./start.sh -y                              # 在 tmux 啟動，瀏覽器開 http://localhost:8090
+```
+
+選項、背景服務、同步模板修正、修改模板的規則見 [TEMPLATE.md](TEMPLATE.md)。
+再來跟 AI 說專案獨有的功能就好，例如：「這個專案叫 app1，功能是 …」。
+
+---
+
+以下是模板本身（也是新專案的 README 起點）：
+
+<!-- template-only:end -->
 # rust-template
 
 rust-template 專案，用 Rust（axum + tokio）寫成，內嵌網頁介面（Vite + TypeScript），**單一執行檔**。

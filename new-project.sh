@@ -76,7 +76,10 @@ if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1; then
 else
   (cd "$HERE" && tar --exclude=./target --exclude=./web/node_modules --exclude=./.git -cf - .) | tar xf - -C "$DEST"
 fi
-rm -f "$DEST/new-project.sh" "$DEST/TEMPLATE.md" "$DEST/.start.env"
+rm -f "$DEST/new-project.sh" "$DEST/TEMPLATE.md" "$DEST/TEMPLATE-DESIGN.md" "$DEST/.start.env"
+# README 開頭的「模板用」段落只屬於模板，新專案不要
+sed -i.bak '/<!-- template-only:start -->/,/<!-- template-only:end -->/d' "$DEST/README.md"
+rm -f "$DEST/README.md.bak"
 
 cd "$DEST"
 

@@ -42,6 +42,7 @@ git -C ../rust-template diff <那個版本> HEAD -- src/auth.rs   # 看模板這
 
 - 模板內一律用 `rust-template` 這組名稱（`RUST_TEMPLATE`、`Rust-Template`、`rust_template`），
   `new-project.sh` 靠它們做替換；不要在其他地方寫死專案名稱。
+- README.md 開頭 `template-only` 註解之間的段落只屬於模板，`new-project.sh` 會刪掉；設計背景寫在 `TEMPLATE-DESIGN.md`。
 - 改完跑：`cargo test`、`sh script/test-install.sh`、`script/e2e-update.sh`，並用 `new-project.sh`
   實際生成一個專案跑過一次。
 - `script/testdata/` 是別的 repo 的真實 GitHub 回應，替換時會被略過。
