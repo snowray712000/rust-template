@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>rust-template</title>
+  </head>
+  <body>
+    <header>
+      <h1>rust-template</h1>
+      <div class="right">
+        <span id="version" class="muted">v…</span>
+        <button id="update-btn" class="ghost" title="檢查更新">檢查更新</button>
+        <span id="auth-state" class="muted"></span>
+        <button id="login-btn" hidden>登入</button>
+        <button id="logout-btn" class="ghost" hidden>登出</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>狀態</h2>
+        <p>後端健康檢查：<span id="health">…</span></p>
+        <p id="default-pw-warning" class="warn" hidden>
+          管理密碼仍是預設的 <code>admin</code>，請用 <code>./start.sh</code>（互動模式）設定新密碼。
+        </p>
+      </section>
+    </main>
+
+    <dialog id="login-dialog">
+      <form id="login-form" method="dialog">
+        <h3>管理者登入</h3>
+        <input id="login-password" type="password" placeholder="管理密碼" autocomplete="current-password" required />
+        <p id="login-error" class="error"></p>
+        <div class="actions">
+          <button type="button" value="cancel" class="ghost" id="login-cancel">取消</button>
+          <button type="submit" id="login-submit">登入</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="update-dialog">
+      <h3>版本更新</h3>
+      <dl>
+        <dt>目前版本</dt><dd id="upd-current">…</dd>
+        <dt>最新版本</dt><dd id="upd-latest">…</dd>
+        <dt>Release</dt><dd><a id="upd-link" target="_blank" rel="noreferrer">GitHub</a></dd>
+      </dl>
+      <p id="upd-msg" class="muted"></p>
+      <div class="actions">
+        <button type="button" class="ghost" id="upd-close">關閉</button>
+        <button type="button" id="upd-apply" hidden>更新</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

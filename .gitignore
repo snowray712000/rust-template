@@ -1,0 +1,4 @@
+/target
+/web/node_modules
+.start.env
+# web/dist 不忽略：cargo install / CI 都不需要 Node.js

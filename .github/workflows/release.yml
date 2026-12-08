@@ -1,0 +1,113 @@
+name: release
+
+# push tag v* → 建置全部 target 並發佈 GitHub Release；workflow_dispatch → 只建置，不發佈。
+# 檔名契約（三處一致）：這裡的打包檔名、Cargo.toml 的 [package.metadata.binstall]、src/update.rs 的 asset_name()
+#   <name>-v{版本}-{target}.zip（Windows）/ .tar.gz（其他），內含資料夾 <name>-v{版本}-{target}/
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BIN: rust-template
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux：用 cross（Docker 內含對應的 C 編譯器，ring 需要）；musl 靜態連結
+          - { target: x86_64-unknown-linux-musl,  os: ubuntu-latest,   cross: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-latest,   cross: true }
+          # Windows：各自的 runner 原生編譯（arm64 用 Windows ARM runner，避免 ring 交叉編譯要 clang）
+          - { target: x86_64-pc-windows-msvc,     os: windows-latest,  cross: false }
+          - { target: aarch64-pc-windows-msvc,    os: windows-11-arm,  cross: false }
+          # macOS：arm64 runner 也能直接編 x86_64
+          - { target: x86_64-apple-darwin,        os: macos-latest,    cross: false }
+          - { target: aarch64-apple-darwin,       os: macos-latest,    cross: false }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install cross
+        if: matrix.cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      # web/dist 已 commit，不需要 Node.js
+      - name: Build (cross)
+        if: matrix.cross
+        run: cross build --release --target ${{ matrix.target }}
+
+      - name: Build (native)
+        if: ${{ !matrix.cross }}
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [[ "${GITHUB_REF_TYPE}" == tag && "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 與 Cargo.toml 版本 v${version} 不一致"
+            exit 1
+          fi
+          name="${BIN}-v${version}-${{ matrix.target }}"
+          mkdir "$name"
+          ext=""
+          [[ "${{ matrix.target }}" == *windows* ]] && ext=".exe"
+          cp "target/${{ matrix.target }}/release/${BIN}${ext}" "$name/"
+          cp README.md "$name/"
+          if [[ -n "$ext" ]]; then
+            7z a "$name.zip" "$name" > /dev/null
+            asset="$name.zip"
+          else
+            tar czf "$name.tar.gz" "$name"
+            asset="$name.tar.gz"
+          fi
+          if command -v sha256sum > /dev/null; then
+            sha256sum "$asset" > "$asset.sha256"
+          else
+            shasum -a 256 "$asset" > "$asset.sha256"
+          fi
+          cat "$asset.sha256"
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            ${{ env.ASSET }}
+            ${{ env.ASSET }}.sha256
+
+  release:
+    name: publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Add installers
+        run: cp install.sh install.ps1 dist/
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

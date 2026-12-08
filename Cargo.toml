@@ -1,0 +1,49 @@
+[package]
+name = "rust-template"
+version = "0.1.0"
+edition = "2024"
+description = "Rust server-client project (axum + embedded Vite web UI)"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/snowray712000/rust-template"
+# cargo install / cargo package 只帶這些檔案；web/dist 已事先 build 並 commit，安裝端不需要 Node.js
+include = ["src/**", "build.rs", "web/dist/**", "Cargo.toml", "README.md", "doc/Versions.md"]
+
+# cargo binstall：直接下載 GitHub Release 的預編譯檔。
+# 檔名契約（三處一致）：.github/workflows/release.yml、這裡、src/update.rs（install.sh / install.ps1 同規則）
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-v{ version }-{ target }.{ archive-format }"
+bin-dir = "{ name }-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-fmt = "zip"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+axum = "0.8.9"
+axum-server = { version = "0.9.2", default-features = false, features = ["tls-rustls-ring"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+dirs = "7"
+flate2 = "1"
+getrandom = "0.4"
+local-ip-address = "0.6"
+mime_guess = "2"
+rcgen = "0.14.10"
+rust-embed = "8.14.0"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+self-replace = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+subtle = "2"
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+tar = "0.4"
+time = "0.3"
+tokio = { version = "1.54", features = ["full"] }
+ureq = "3"
+zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
