@@ -17,7 +17,8 @@
 
 ```bash
 git clone https://github.com/snowray712000/rust-template.git
-rust-template/new-project.sh app1          # 建在旁邊的 ../app1，名稱、環境變數、標頭、port、owner 全部換好並 git init
+rust-template/new-project.sh               # 互動：問名稱、port、GitHub 帳號（都有預設值）；建在旁邊的 ../<名稱> 並 git init
+rust-template/new-project.sh app1 -y       # 不詢問，全用預設值
 cd ../app1
 cargo test && cargo build --release && script/e2e-update.sh
 ./start.sh -y                              # 在 tmux 啟動，瀏覽器開 http://localhost:8090

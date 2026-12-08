@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # 用這個模板建立新專案：複製檔案 → 把 rust-template 換成新專案名稱 → git init。
 #
-#   ./new-project.sh <name> [--owner snowray712000] [--port 8090] [--dest DIR] [--no-git]
+#   ./new-project.sh                      互動模式：依序詢問名稱、port、owner（有預設值，Enter 採用）
+#   ./new-project.sh <name> [選項]        有給的項目不再詢問；沒給的在終端機裡會詢問
+#   ./new-project.sh <name> -y            全部用預設值，不詢問（沒有終端機時自動視為 -y）
 #
-#   <name>     專案名稱，小寫英文、數字、連字號，例：my-service
-#   --owner    GitHub 帳號（寫進 Cargo.toml repository、install 腳本、更新用的 owner/repo），預設 snowray712000
+#   <name>     專案名稱，小寫英文、數字、連字號，例：my-service（GitHub repo 也用這個名字）
 #   --port     release 版預設 port，預設 8090；debug 版用 port-1（開發版與已安裝版可同時跑）
+#   --owner    GitHub 帳號（就是 github.com/<帳號>/<name> 的那個帳號），預設 snowray712000。
+#              會寫進 Cargo.toml 的 repository、install 腳本、線上更新查詢 release 的 owner/repo
 #   --dest     新專案放哪裡，預設是模板旁邊的 ../<name>
 #   --no-git   不要 git init
+#   -y         不詢問，缺的用預設值
 #
 # 換掉的衍生名稱（以 my-service 為例）：
 #   rust-template → my-service      RUST_TEMPLATE → MY_SERVICE（環境變數）
@@ -24,31 +28,68 @@ OWNER=snowray712000
 PORT=8090
 DEST=""
 GIT=1
+YES=0
+SET_OWNER=0
+SET_PORT=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --owner) [ $# -ge 2 ] || die "--owner 需要值"; OWNER=$2; shift 2 ;;
-    --port) [ $# -ge 2 ] || die "--port 需要值"; PORT=$2; shift 2 ;;
+    --owner) [ $# -ge 2 ] || die "--owner 需要值"; OWNER=$2; SET_OWNER=1; shift 2 ;;
+    --port) [ $# -ge 2 ] || die "--port 需要值"; PORT=$2; SET_PORT=1; shift 2 ;;
     --dest) [ $# -ge 2 ] || die "--dest 需要值"; DEST=$2; shift 2 ;;
     --no-git) GIT=0; shift ;;
-    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -y|--yes) YES=1; shift ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "未知參數: $1" ;;
     *) [ -z "$NAME" ] || die "只能指定一個專案名稱"; NAME=$1; shift ;;
   esac
 done
+# 沒有終端機（管線、CI）時不詢問
+if [ ! -t 0 ]; then YES=1; fi
 
-[ -n "$NAME" ] || die "請給專案名稱：./new-project.sh <name>"
-case "$NAME" in
-  [a-z]*) ;;
-  *) die "名稱要以小寫英文開頭: $NAME" ;;
-esac
-case "$NAME" in
-  *[!a-z0-9-]*) die "名稱只能有小寫英文、數字、連字號: $NAME" ;;
-  *-|*--*) die "名稱不能以連字號結尾或連續兩個連字號: $NAME" ;;
-esac
-[ "$NAME" != rust-template ] || die "名稱不能是 rust-template"
-case "$PORT" in ''|*[!0-9]*) die "--port 要是數字" ;; esac
-[ "$PORT" -ge 1025 ] && [ "$PORT" -le 65000 ] || die "--port 範圍 1025–65000"
-case "$OWNER" in ''|*[!A-Za-z0-9-]*) die "--owner 只能有英數字與連字號" ;; esac
+# 驗證函式：合法回傳 0，否則印出原因並回傳 1
+check_name() {
+  case "$1" in
+    '') echo "請輸入專案名稱"; return 1 ;;
+    [a-z]*) ;;
+    *) echo "名稱要以小寫英文開頭: $1"; return 1 ;;
+  esac
+  case "$1" in
+    *[!a-z0-9-]*) echo "名稱只能有小寫英文、數字、連字號: $1"; return 1 ;;
+    *-|*--*) echo "名稱不能以連字號結尾或連續兩個連字號: $1"; return 1 ;;
+  esac
+  [ "$1" != rust-template ] || { echo "名稱不能是 rust-template"; return 1; }
+}
+check_port() {
+  case "$1" in ''|*[!0-9]*) echo "port 要是數字"; return 1 ;; esac
+  if [ "$1" -ge 1025 ] && [ "$1" -le 65000 ]; then return 0; fi
+  echo "port 範圍 1025–65000"; return 1
+}
+check_owner() {
+  case "$1" in ''|*[!A-Za-z0-9-]*) echo "owner 只能有英數字與連字號"; return 1 ;; esac
+}
+
+# 詢問：ask <變數名> <檢查函式> <提示> [預設值]；不合法就重問
+ask() {
+  local var=$1 check=$2 prompt=$3 def=${4:-} ans msg
+  while :; do
+    if [ -n "$def" ]; then read -r -p "$prompt [$def]: " ans; else read -r -p "$prompt: " ans; fi
+    [ -n "$ans" ] || ans=$def
+    if msg=$($check "$ans"); then printf -v "$var" '%s' "$ans"; return 0; fi
+    echo "  $msg"
+  done
+}
+
+if [ $YES = 0 ]; then
+  [ -n "$NAME" ] || ask NAME check_name "專案名稱（小寫英文、數字、連字號，也是 GitHub repo 名稱，例 my-service）"
+  [ $SET_PORT = 1 ] || ask PORT check_port "release 版 port（debug 版會用 port-1）" "$PORT"
+  [ $SET_OWNER = 1 ] || ask OWNER check_owner "GitHub 帳號（github.com/<帳號>/$NAME 的帳號）" "$OWNER"
+  echo
+fi
+
+[ -n "$NAME" ] || die "請給專案名稱：./new-project.sh <name>（或在終端機直接執行進入互動模式）"
+msg=$(check_name "$NAME") || die "$msg"
+msg=$(check_port "$PORT") || die "--port：$msg"
+msg=$(check_owner "$OWNER") || die "--owner：$msg"
 
 [ -n "$DEST" ] || DEST=$(dirname "$HERE")/$NAME
 [ ! -e "$DEST" ] || die "$DEST 已存在"

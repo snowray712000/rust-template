@@ -8,7 +8,8 @@ CI 與本機都能直接驗證它。
 
 ```bash
 git clone https://github.com/snowray712000/rust-template.git
-rust-template/new-project.sh my-service                      # 建在 rust-template 旁邊的 ../my-service
+rust-template/new-project.sh                                 # 互動：依序問名稱、port、GitHub 帳號，Enter 採用預設值
+rust-template/new-project.sh my-service                      # 只問沒給的項目（-y 則全用預設值不問）
 rust-template/new-project.sh my-service --owner someone --port 8100 --dest ~/coding/x
 ```
 
