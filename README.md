@@ -77,8 +77,8 @@ rust-template --help
 
 | 參數 | 說明 |
 |---|---|
-| `--host` | 預設 `127.0.0.1`（只有本機）。要給區網用才明確加 `--host 0.0.0.0` |
-| `--port` | 預設 **8090**（release）/ **8089**（debug 建置），開發版與已安裝的穩定版可同時跑。被佔用時往上找最多 20 個，都不行讓 OS 分配 |
+| `--host` | 預設 `127.0.0.1`（只有本機）。可指定多個（`--host 127.0.0.1,192.168.1.5` 或重複指定），同一個 port 一起監聽；`0.0.0.0` = 全部介面。有任何非 loopback 位址就全部走 HTTPS |
+| `--port` | 預設 **8090**（release）/ **8089**（debug 建置），開發版與已安裝的穩定版可同時跑。被佔用時往上找最多 20 個（多個位址時整組一起換），都不行讓 OS 分配 |
 | `--https` / `--http` | 強制開 / 關 HTTPS（預設：host 非 loopback 時自動開） |
 | `--cert` / `--key` | 自備伺服器憑證 |
 | `--san` | 額外寫入伺服器憑證的名稱或 IP（可重複） |
@@ -94,24 +94,31 @@ rust-template update --check        # 只查詢有沒有新版
 rust-template update                # 下載並替換執行檔（不重啟）
 ```
 
-### 用 tmux 在背景跑（./start.sh、./stop.sh）
+### 用 tmux 在背景跑（`--start`、`--stop`）
 
-從原始碼目錄執行（ubuntu、mac；需要 tmux）：
+安裝後只有執行檔，在任何目錄都能用（Linux / macOS；需要 tmux；Windows 不支援）：
 
 ```bash
-./start.sh                         # 互動模式：每項顯示預設值，Enter 採用；可設定管理密碼
-./start.sh -y                      # 全用預設或上次的值（沒有 TTY 時自動視為 -y）
-./start.sh --host 0.0.0.0 --port 8090 -y
-START_HOST=0.0.0.0 ./start.sh -y   # 也可用環境變數
-./start.sh --restart               # 已在執行時重啟
-./stop.sh                          # 先送 Ctrl+C，5 秒內沒結束才關 session
+rust-template --start               # 互動模式：每項顯示預設值，Enter 採用；可設定管理密碼
+rust-template --start -y            # 全用預設或上次的值（沒有 TTY 時自動視為 -y）
+rust-template --start --host 127.0.0.1,192.168.1.5 --port 8090 -y
+rust-template --start --restart     # 已在執行時直接重開，不詢問
+rust-template --stop                # 先送 Ctrl+C，5 秒內沒結束才關 session
 tmux attach -t rust-template        # 看畫面（Ctrl+b 再按 d 離開）
 ```
 
-- 執行 `target/release/rust-template`，不存在就用 `cargo run --release`。
-- 上次的輸入存在 `.start.env`（不入版控，不含密碼）。
-- 程式異常結束時 session 會保留畫面，方便看錯誤；`./stop.sh` 負責清掉。
-- 新增啟動參數：只改 `start.sh` 上方的 `OPTIONS` 清單。
+在原始碼目錄也可以用同樣參數的 `./start.sh`、`./stop.sh`（`--start` / `--stop` 就是把這兩支腳本編進執行檔再執行；
+`--start` / `--stop` 必須是第一個參數，其餘原封不動交給腳本）。
+
+- **已在執行時**（互動模式）會問：1) 關閉再重開（預設）2) 取消。所有選項都問完、檢查通過後才關舊服務，中途 Ctrl+C 不會讓服務停掉。
+  `-y` 或沒有 TTY 直接重開；`--restart` 不問要不要重開。
+- **監聽位址**：互動模式列出 `127.0.0.1`（只有本機）、`0.0.0.0`（全部介面）和這台機器目前的 IPv4（含介面名稱），
+  用編號選，可多選（`1,3`），也可直接輸入位址；選到 `0.0.0.0` 就只留它。上次存的 IP 已不在這台機器上時，
+  在關掉舊服務之前就報錯。線上更新重啟會沿用同一組位址與 port。
+- 執行 `target/release/rust-template`（原始碼目錄）；不存在就用 `cargo run --release`。
+- 上次的輸入（不含密碼）存在 `.start.env`：原始碼目錄在該目錄（不入版控），`--start` 在 `~/.local/share/rust-template/run/`。
+- 程式異常結束時 session 會保留畫面，方便看錯誤；`--stop` 負責清掉。
+- 新增啟動參數：只改 `start.sh` 上方的 `OPTIONS` 清單；改完要重新編譯，`--start` 才會用到新的腳本。
 
 ## 管理者權限
 
@@ -125,7 +132,7 @@ tmux attach -t rust-template        # 看畫面（Ctrl+b 再按 d 離開）
 
 - **本機** = 連線來源是 loopback **且** Host 是 `localhost` / `127.0.0.1` / `[::1]`。
 - **`ssh -L` 隧道進來的連線視為本機**（能 ssh 進來就是主人）。
-- 只有一組管理密碼。第一次執行的預設密碼是 `admin`；用 `./start.sh` 互動模式設定新密碼
+- 只有一組管理密碼。第一次執行的預設密碼是 `admin`；用 `rust-template --start`（或 `./start.sh`）互動模式設定新密碼
   （經環境變數 `RUST_TEMPLATE_ADMIN_PASSWORD` 交給 server，不出現在命令列，也不寫進任何檔案）。
   server 只存 argon2 雜湊：`~/.config/rust-template/admin.json`（Linux；其他 OS 為對應的設定目錄）。
 - 使用預設密碼又監聽非 loopback 時，啟動會印出明顯警告。
@@ -176,7 +183,7 @@ ssh -L 8090:localhost:8090 <server>
 
 網頁右上角的版本號旁有更新按鈕；有新版時變綠色「⬆ 有新版 vX」。具管理權限者按「更新」後，
 程式從 GitHub Release 下載新版、驗證 sha256、試跑 `--version`，換掉自己並以相同參數重啟（同一個 port），
-頁面自動 reload。SSH 到 server 時可用 `rust-template update`。只支援公開 repo。
+頁面自動 reload。重啟時沿用原本的位址與 port。SSH 到 server 時可用 `rust-template update`。只支援公開 repo。
 
 ## 開發
 
@@ -207,7 +214,8 @@ script/e2e-update.sh               # 端到端：假 release server + 權限 + �
 
 - 前端 `web/dist` **要 commit**：CI 與 `cargo install` 的安裝端都不需要 Node.js。
 - debug build 時 rust-embed 直接讀磁碟，改前端只要重新 `npm run build`，不必重編 Rust。
-- 版本號只放在 `Cargo.toml`。
+- 版本號只放在 `Cargo.toml`；頁首顯示 vX.Y.Z，點了開「更新紀錄」視窗（內容來自 `doc/Versions.md`，編進執行檔，`GET /api/changelog`）。
+  中間碼奇數的版本預設顯示，偶數版本要勾「細節」才顯示。
 
 API：
 
@@ -215,6 +223,7 @@ API：
 |---|---|
 | `GET /api/health` | 回 `ok` |
 | `GET /api/version` | 回版本號 |
+| `GET /api/changelog` | 回 `doc/Versions.md` 原文（前端解析） |
 | `GET /api/auth` | 目前的權限狀態 |
 | `POST /api/login` / `POST /api/logout` | 登入 / 登出 |
 | `GET /api/update` | 查詢新版：`{current, latest, hasUpdate, canApply, url}` |

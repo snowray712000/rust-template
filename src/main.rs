@@ -1,5 +1,6 @@
 mod auth;
 mod error;
+mod launch;
 mod tls;
 mod update;
 
@@ -18,6 +19,7 @@ use axum_server::tls_rustls::RustlsConfig;
 use clap::{Parser, Subcommand};
 use rust_embed::{EmbeddedFile, RustEmbed};
 use tokio::net::TcpListener;
+use tokio::task::JoinSet;
 
 use crate::auth::{Auth, NAME, ReqInfo};
 use crate::error::err;
@@ -34,14 +36,22 @@ const DEFAULT_PORT: u16 = if cfg!(debug_assertions) { 8089 } else { 8090 };
 const PORT_SEARCH_RANGE: u16 = 20;
 
 #[derive(Parser)]
-#[command(version, about, args_conflicts_with_subcommands = true)]
+#[command(
+    version,
+    about,
+    args_conflicts_with_subcommands = true,
+    after_help = "背景執行（Linux / macOS，需要 tmux；--start / --stop 要放第一個）：\n  \
+                  rust-template --start [選項]   在 tmux 裡啟動（選項見 --start --help）\n  \
+                  rust-template --stop           停止"
+)]
 struct Args {
     #[command(subcommand)]
     cmd: Option<Cmd>,
 
-    /// 監聽位址。預設只有本機；要給區網用請明確加 --host 0.0.0.0（會自動啟用 HTTPS）。
-    #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST))]
-    host: IpAddr,
+    /// 監聽位址。預設只有本機；要給區網用請明確指定（會自動啟用 HTTPS）。
+    /// 可指定多個：--host 127.0.0.1,192.168.1.5 或重複 --host；0.0.0.0 代表全部。
+    #[arg(long, value_delimiter = ',', default_values_t = [IpAddr::V4(Ipv4Addr::LOCALHOST)])]
+    host: Vec<IpAddr>,
 
     /// 監聽 port（debug 預設 8089、release 預設 8090）。被佔用時自動往上找。
     #[arg(long, default_value_t = DEFAULT_PORT)]
@@ -101,8 +111,14 @@ enum Cmd {
 }
 
 fn main() -> anyhow::Result<()> {
+    // ureq 與 axum-server 都用這個預設；要在任何 TLS 操作之前設定。重複設定只會回 Err，可忽略。
+    // rustls 把 ring 標為 deprecated（沒有後量子演算法）；專案指定用 ring。
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    launch::dispatch()?;
     update::remember_exe();
-    let args = Args::parse();
+    let mut args = Args::parse();
+    args.host = normalize_hosts(&args.host);
     match args.cmd {
         Some(Cmd::Update { check }) => return update::run_cli(check),
         Some(Cmd::Trust { from: Some(url), fingerprint, out, .. }) => {
@@ -118,7 +134,7 @@ fn main() -> anyhow::Result<()> {
         update::wait_pid_exit(pid);
     }
 
-    let use_tls = !args.http && (args.https || args.cert.is_some() || !args.host.is_loopback());
+    let use_tls = !args.http && (args.https || args.cert.is_some() || !all_loopback(&args.host));
     // 讀密碼環境變數並移除，要在 tokio 多執行緒啟動前做
     let auth = Arc::new(Auth::init(!args.no_trust_loopback, use_tls)?);
 
@@ -144,6 +160,8 @@ async fn serve(args: Args, auth: Arc<Auth>, restart: Option<(u32, u16)>, use_tls
     let mut app = Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/version", get(|| async { env!("CARGO_PKG_VERSION") }))
+        // 更新紀錄原文；哪些版本要顯示由前端決定
+        .route("/api/changelog", get(|| async { include_str!("../doc/Versions.md") }))
         .merge(auth::router(auth.clone()))
         .merge(update::router(auth.clone()));
     if let Some(pem) = ca_pem {
@@ -168,43 +186,55 @@ async fn serve(args: Args, auth: Arc<Auth>, restart: Option<(u32, u16)>, use_tls
     }
     let app = app.fallback(static_handler);
 
-    let listener = match restart {
-        Some((_, port)) => bind_retry(args.host, port).await?,
-        None => bind(args.host, args.port).await?,
+    let listeners = match restart {
+        Some((_, port)) => bind_retry(&args.host, port).await?,
+        None => bind(&args.host, args.port).await?,
     };
-    let addr = listener.local_addr()?;
-    if addr.port() != args.port && restart.is_none() {
-        println!("port {} 已被佔用，改用 {}", args.port, addr.port());
+    let addrs = listeners.iter().map(TcpListener::local_addr).collect::<std::io::Result<Vec<_>>>()?;
+    let port = addrs[0].port();
+    if port != args.port && restart.is_none() {
+        println!("port {} 已被佔用，改用 {port}", args.port);
     }
-    print_urls(addr, material.as_ref(), fingerprint.as_deref());
+    print_urls(&addrs, material.as_ref(), fingerprint.as_deref());
     if auth.is_default {
-        if args.host.is_loopback() {
-            println!("提示: 管理密碼仍是預設的 `{}`，可用 ./start.sh 互動模式設定", auth::DEFAULT_PASSWORD);
+        if all_loopback(&args.host) {
+            println!("提示: 管理密碼仍是預設的 `{}`，可用 rust-template --start 互動模式設定", auth::DEFAULT_PASSWORD);
         } else {
             println!();
             println!("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
             println!("!! 警告: 正在監聽非本機位址，但管理密碼仍是預設的 `{}`！", auth::DEFAULT_PASSWORD);
-            println!("!! 區網上任何人都能用它登入。請用 ./start.sh（互動模式）設定新密碼。");
+            println!("!! 區網上任何人都能用它登入。請用 rust-template --start（互動模式）設定新密碼。");
             println!("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
             println!();
         }
     }
 
-    let serve = async {
-        let svc = app.into_make_service_with_connect_info::<SocketAddr>();
-        match material {
-            Some(m) => {
-                let config = RustlsConfig::from_pem_file(&m.cert, &m.key).await?;
-                axum_server::from_tcp_rustls(listener.into_std()?, config)?.serve(svc).await?;
-            }
-            None => axum::serve(listener, svc).await?,
-        }
-        anyhow::Ok(())
+    let tls_config = match &material {
+        Some(m) => Some(RustlsConfig::from_pem_file(&m.cert, &m.key).await?),
+        None => None,
     };
+    // 每個監聽位址各開一個 task，任何一個結束就整個結束
+    let mut servers = JoinSet::new();
+    for listener in listeners {
+        let svc = app.clone().into_make_service_with_connect_info::<SocketAddr>();
+        let tls_config = tls_config.clone();
+        servers.spawn(async move {
+            match tls_config {
+                Some(config) => {
+                    axum_server::from_tcp_rustls(listener.into_std()?, config)?.serve(svc).await?;
+                }
+                None => axum::serve(listener, svc).await?,
+            }
+            anyhow::Ok(())
+        });
+    }
     tokio::select! {
-        r = serve => r?,
+        Some(r) = servers.join_next() => r??,
         _ = tokio::signal::ctrl_c() => println!("收到 Ctrl+C，結束"),
-        _ = update::restart_requested() => update::relaunch(addr.port()),
+        _ = update::restart_requested() => {
+            servers.shutdown().await;
+            update::relaunch(port);
+        }
     }
     Ok(())
 }
@@ -250,52 +280,85 @@ async fn trust_page(req: ReqInfo, fp: String) -> impl IntoResponse {
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], body)
 }
 
-async fn bind(host: IpAddr, port: u16) -> anyhow::Result<TcpListener> {
+/// 去掉重複；有 0.0.0.0 時其他 IPv4 已包含在內（同一個 port 也不能重複綁）。
+fn normalize_hosts(hosts: &[IpAddr]) -> Vec<IpAddr> {
+    let any_v4 = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
+    let has_any_v4 = hosts.contains(&any_v4);
+    let mut out: Vec<IpAddr> = Vec::new();
+    for &h in hosts {
+        if !(out.contains(&h) || has_any_v4 && h.is_ipv4() && h != any_v4) {
+            out.push(h);
+        }
+    }
+    out
+}
+
+fn all_loopback(hosts: &[IpAddr]) -> bool {
+    hosts.iter().all(IpAddr::is_loopback)
+}
+
+/// 所有位址用同一個 port；任何一個被佔用就整組換下一個。
+async fn bind(hosts: &[IpAddr], port: u16) -> anyhow::Result<Vec<TcpListener>> {
     let last = port.saturating_add(PORT_SEARCH_RANGE);
     for p in port..=last {
-        match TcpListener::bind(SocketAddr::new(host, p)).await {
+        match bind_all(hosts, p).await {
             Ok(l) => return Ok(l),
             Err(e) if matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied) => continue,
             Err(e) => return Err(e.into()),
         }
     }
-    Ok(TcpListener::bind(SocketAddr::new(host, 0)).await?)
+    Ok(bind_all(hosts, 0).await?)
+}
+
+/// port 為 0 時由 OS 分配給第一個位址，其餘沿用。
+async fn bind_all(hosts: &[IpAddr], mut port: u16) -> std::io::Result<Vec<TcpListener>> {
+    let mut listeners = Vec::new();
+    for &host in hosts {
+        let l = TcpListener::bind(SocketAddr::new(host, port))
+            .await
+            .map_err(|e| std::io::Error::new(e.kind(), format!("無法監聽 {host}：{e}")))?;
+        port = l.local_addr()?.port();
+        listeners.push(l);
+    }
+    Ok(listeners)
 }
 
 /// 重新啟動時舊程序可能還沒完全放掉 port：同一個 port 重試最多 10 秒，不行才照一般規則往上找。
-async fn bind_retry(host: IpAddr, port: u16) -> anyhow::Result<TcpListener> {
+async fn bind_retry(hosts: &[IpAddr], port: u16) -> anyhow::Result<Vec<TcpListener>> {
     for _ in 0..50 {
-        if let Ok(l) = TcpListener::bind(SocketAddr::new(host, port)).await {
+        if let Ok(l) = bind_all(hosts, port).await {
             return Ok(l);
         }
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
-    bind(host, port).await
+    bind(hosts, port).await
 }
 
-fn print_urls(addr: SocketAddr, tls: Option<&tls::Material>, fp: Option<&str>) {
-    let port = addr.port();
+fn print_urls(addrs: &[SocketAddr], tls: Option<&tls::Material>, fp: Option<&str>) {
+    let port = addrs[0].port();
     let scheme = if tls.is_some() { "https" } else { "http" };
-    let shown = if addr.ip().is_unspecified() || addr.ip().is_loopback() {
-        format!("{scheme}://localhost:{port}")
-    } else {
-        format!("{scheme}://{addr}")
-    };
+    // 有本機可連（loopback 或全部）就用 localhost，否則用第一個位址
+    let local = addrs.iter().any(|a| a.ip().is_loopback() || a.ip().is_unspecified());
+    let shown = if local { format!("{scheme}://localhost:{port}") } else { format!("{scheme}://{}", addrs[0]) };
     // start.sh 會從這一行取出網址做 health check，格式不要改
     println!("{NAME} v{} listening on {shown}", update::CURRENT);
-    if addr.ip().is_unspecified() {
+    if addrs.iter().any(|a| a.ip().is_unspecified()) {
         for ip in tls::collect_sans(&[])
             .iter()
             .filter(|s| s.parse::<IpAddr>().is_ok_and(|i| i.is_ipv4() && !i.is_loopback()))
         {
             println!("  區網: {scheme}://{ip}:{port}");
         }
+    } else {
+        for a in addrs.iter().filter(|a| !a.ip().is_loopback()) {
+            println!("  區網: {scheme}://{a}");
+        }
     }
     if let Some(fp) = fp {
         println!("  CA 指紋 (SHA-256): {fp}");
         println!("  其他裝置第一次使用請先開 /trust 下載並信任 CA");
     }
-    if addr.ip().is_loopback() && tls.is_none() {
+    if addrs.iter().all(|a| a.ip().is_loopback()) && tls.is_none() {
         println!("  遠端使用: ssh -L {port}:localhost:{port} <這台主機>，再開 http://localhost:{port}");
     }
 }
@@ -325,4 +388,17 @@ fn serve_file(path: &str, file: EmbeddedFile) -> Response {
         file.data,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hosts_are_deduplicated_and_any_covers_ipv4() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let n = |v: &[&str]| normalize_hosts(&v.iter().map(|s| ip(s)).collect::<Vec<_>>());
+        assert_eq!(n(&["127.0.0.1", "10.0.0.2", "127.0.0.1"]), [ip("127.0.0.1"), ip("10.0.0.2")]);
+        assert_eq!(n(&["127.0.0.1", "0.0.0.0", "10.0.0.2", "::1"]), [ip("0.0.0.0"), ip("::1")]);
+    }
 }

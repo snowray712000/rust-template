@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --bg: #f7f7f8;
   --fg: #1d1d1f;
+  --help: #7c3aed;
   --muted: #6e6e73;
   --card: #ffffff;
   --border: #d2d2d7;
@@ -15,6 +16,7 @@
   :root {
     --bg: #161618;
     --fg: #f2f2f2;
+    --help: #a78bfa;
     --muted: #a1a1a6;
     --card: #1f1f22;
     --border: #3a3a3e;
@@ -50,6 +52,13 @@ dialog {
   min-width: min(360px, calc(100vw - 32px)); padding: 16px 20px;
 }
 dialog h3 { margin-top: 0; }
+.help-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); line-height: 1.6; }
+.help-dialog h4 { color: var(--help); margin: 16px 0 4px; }
+.help-dialog p { margin: 6px 0; }
+.help-dialog ul, .help-dialog ol { margin: 4px 0; padding-left: 1.4em; }
+.version-btn { padding: 0; border: 0; background: none; color: var(--muted); font-size: 0.9rem; text-decoration: underline; cursor: pointer; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.check input { width: auto; }
 dialog input { width: 100%; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
 dt { color: var(--muted); }

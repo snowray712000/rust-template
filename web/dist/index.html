@@ -4,14 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>rust-template</title>
-    <script type="module" crossorigin src="/assets/index-Dqtd0RS0.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Bia4D9hO.css">
+    <script type="module" crossorigin src="/assets/index-BS0SaQK6.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-1q_1-Nng.css">
   </head>
   <body>
     <header>
       <h1>rust-template</h1>
       <div class="right">
-        <span id="version" class="muted">v…</span>
+        <button type="button" id="version" class="version-btn" data-help="changelog-dialog" title="更新紀錄" aria-haspopup="dialog">v…</button>
         <button id="update-btn" class="ghost" title="檢查更新">檢查更新</button>
         <span id="auth-state" class="muted"></span>
         <button id="login-btn" hidden>登入</button>
@@ -28,6 +28,15 @@
         </p>
       </section>
     </main>
+
+    <dialog id="changelog-dialog" class="help-dialog" aria-labelledby="changelog-title">
+      <h3 id="changelog-title">更新紀錄</h3>
+      <label class="check"><input id="changelog-detail" type="checkbox" /> 細節</label>
+      <div id="changelog-list"></div>
+      <div class="actions">
+        <button type="button" data-close>關閉</button>
+      </div>
+    </dialog>
 
     <dialog id="login-dialog">
       <form id="login-form" method="dialog">

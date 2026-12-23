@@ -14,14 +14,18 @@
 ## 技術選型（不要自己換）
 - 後端 Rust + axum + tokio + clap(derive)；前端 .html + .ts + .css + Vite，不引入 React / Vue（需要先問）。
 - 前端以 rust-embed 嵌入，單一執行檔；`web/dist` 要 commit（改前端後 `cd web && npm run build` 一起 commit）。
-- 版本號只放 `Cargo.toml`。TLS 用 ring 後端，不用 aws-lc-rs。
+- 版本號只放 `Cargo.toml`（UI 與 `/api/version` 都讀它）。
+- `doc/Versions.md`：`## x.y.z` 開一版，下面一行一條，反引號內顯示成 code，include_str! 編進執行檔。
+  中間碼奇數（x.奇數.y）的版本在更新紀錄視窗預設顯示；偶數版本要勾「細節」才顯示。發版時要更新它。
+- TLS 用 ring 後端，不用 aws-lc-rs。
 
 ## 規則
 - 所有 API 在 `/api/` 下；錯誤回 JSON `{ "error": "..." }` + 適當 status。
 - 新增會改變狀態的端點：一定要呼叫 `auth.guard(&req, Level::Admin | Level::LocalOnly, write)`，沒呼叫算 bug。
   寫入操作要求 `X-Rust-Template-Requested: 1`（Bearer 除外）。
 - 檔名契約三處一致：`.github/workflows/release.yml`、`Cargo.toml` `[package.metadata.binstall]`、`src/update.rs::asset_name`（install.sh / install.ps1 同規則）。
-- start.sh / stop.sh 只用 bash 3.2 相容語法；不使用 sudo。新增啟動參數只改 start.sh 的 `OPTIONS` 清單。
+- start.sh / stop.sh 只用 bash 3.2 相容語法（變數後面緊接中文或全形標點要寫 `${VAR}`，否則 macOS 會報 unbound variable）；不使用 sudo。
+  兩支腳本用 include_str! 編進執行檔，`rust-template --start / --stop`（src/launch.rs）執行它們，所以改完腳本要重新編譯；Cargo.toml `include` 要有 start.sh、stop.sh。新增啟動參數只改 start.sh 的 `OPTIONS` 清單。
 - 沒有使用者同意，不要 push tag 或建立 Release；不要自動執行 `trust --install`。
 
 ## 測試

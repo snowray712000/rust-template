@@ -7,7 +7,7 @@ license = "MIT"
 readme = "README.md"
 repository = "https://github.com/snowray712000/rust-template"
 # cargo install / cargo package 只帶這些檔案；web/dist 已事先 build 並 commit，安裝端不需要 Node.js
-include = ["src/**", "build.rs", "web/dist/**", "Cargo.toml", "README.md", "doc/Versions.md"]
+include = ["src/**", "build.rs", "start.sh", "stop.sh", "web/dist/**", "Cargo.toml", "README.md", "doc/Versions.md"]
 
 # cargo binstall：直接下載 GitHub Release 的預編譯檔。
 # 檔名契約（三處一致）：.github/workflows/release.yml、這裡、src/update.rs（install.sh / install.ps1 同規則）
@@ -45,5 +45,6 @@ sysinfo = { version = "0.40.4", default-features = false, features = ["system"] 
 tar = "0.4"
 time = "0.3"
 tokio = { version = "1.54", features = ["full"] }
-ureq = "3"
+# 不開 ureq 的 "rustls" feature：它會帶進 aws-lc-rs。ring 在 main() 設為預設。
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
