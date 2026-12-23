@@ -29,11 +29,11 @@ echo "工作目錄: $WORK"
 NEW_VER=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
 IFS=. read -r MA MI PA <<<"$NEW_VER"
 if [ "$PA" -gt 0 ]; then OLD_VER="$MA.$MI.$((PA - 1))"; elif [ "$MI" -gt 0 ]; then OLD_VER="$MA.$((MI - 1)).99"; else OLD_VER="$((MA - 1)).99.99"; fi
-echo "新版 $NEW_VER，舊版 $OLD_VER"
+echo "新版 ${NEW_VER}，舊版 $OLD_VER"
 
 NEW_BIN=$ROOT/target/release/$APP
 [ -x "$NEW_BIN" ] || { echo "請先 cargo build --release" >&2; exit 1; }
-"$NEW_BIN" --version | grep -q "$NEW_VER" || { echo "target/release 的版本不是 $NEW_VER，請重新 build" >&2; exit 1; }
+"$NEW_BIN" --version | grep -q "$NEW_VER" || { echo "target/release 的版本不是 ${NEW_VER}，請重新 build" >&2; exit 1; }
 
 export XDG_CONFIG_HOME=$WORK/config
 export XDG_DATA_HOME=$WORK/data
@@ -122,7 +122,7 @@ wait_new() { # 約 2 秒內同一個 port 回報新版
     [ "$v" = "$NEW_VER" ] && break
     sleep 0.1
   done
-  if [ "$v" = "$NEW_VER" ]; then ok "同一個 port 回報新版 $v（約 $((SECONDS - t0)) 秒）"; else bad "等不到新版（最後 /api/version = '$v'）"; fi
+  if [ "$v" = "$NEW_VER" ]; then ok "同一個 port 回報新版 ${v}（約 $((SECONDS - t0)) 秒）"; else bad "等不到新版（最後 /api/version = '$v'）"; fi
   if "$COPY" --version | grep -q "$NEW_VER"; then ok "複本 --version = $("$COPY" --version)"; else bad "複本 --version = $("$COPY" --version)"; fi
 }
 
@@ -216,5 +216,5 @@ else
 fi
 
 echo
-echo "通過 $pass，失敗 $failn"
+echo "通過 ${pass}，失敗 $failn"
 [ "$failn" = 0 ]

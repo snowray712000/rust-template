@@ -108,7 +108,7 @@ else
 fi
 
 echo "建立 $DEST"
-echo "  名稱 $NAME / $UPPER / $TITLE / $SNAKE，owner $OWNER，port $PORT（debug $DEV_PORT）"
+echo "  名稱 $NAME / $UPPER / $TITLE / ${SNAKE}，owner ${OWNER}，port ${PORT}（debug ${DEV_PORT}）"
 mkdir -p "$DEST"
 
 # 複製：有 git 就用「已追蹤 + 未被忽略」的檔案清單，不會帶到 target / node_modules / .git

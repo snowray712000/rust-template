@@ -107,7 +107,7 @@ if tmux has-session -t "=$NAME" 2>/dev/null; then
   if [ $RESTART = 1 ]; then
     ./stop.sh --name "$NAME"
   else
-    echo "tmux session「$NAME」已在執行。"
+    echo "tmux session「${NAME}」已在執行。"
     echo "  查看: tmux attach -t $NAME"
     echo "  重啟: ./start.sh --restart"
     exit 0
@@ -123,7 +123,7 @@ if [ $YES = 0 ]; then
     [ -z "${!set_var:-}" ] || continue
     cur=${!var}
     if [ -n "$choices" ]; then
-      echo "$prompt："
+      echo "${prompt}："
       i=0
       for c in $choices; do
         i=$((i + 1))
@@ -176,7 +176,7 @@ if [ -x "target/release/$APP" ]; then
   CMD=("target/release/$APP")
   WAIT=10
 else
-  echo "找不到 target/release/$APP，改用 cargo run --release（第一次會先編譯）"
+  echo "找不到 target/release/${APP}，改用 cargo run --release（第一次會先編譯）"
   CMD=(cargo run --release --)
   WAIT=900
 fi

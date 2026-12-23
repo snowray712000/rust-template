@@ -34,7 +34,7 @@ detect_target() {
   case "$os" in
     Linux) echo "$arch-unknown-linux-musl" ;;
     Darwin) echo "$arch-apple-darwin" ;;
-    *) fail "不支援的作業系統: $os（Windows 請用 install.ps1）" ;;
+    *) fail "不支援的作業系統: ${os}（Windows 請用 install.ps1）" ;;
   esac
 }
 
@@ -102,7 +102,7 @@ main() {
   curl -fsSL -o "$tmp/$asset.sha256" "$sha_url" || fail "下載失敗: $sha_url"
   want=$(cut -d ' ' -f 1 <"$tmp/$asset.sha256" | tr 'A-F' 'a-f')
   got=$(sha256_of "$tmp/$asset")
-  [ "$want" = "$got" ] || fail "sha256 不符（預期 $want，實際 $got）"
+  [ "$want" = "$got" ] || fail "sha256 不符（預期 ${want}，實際 ${got}）"
   say "sha256 驗證通過"
 
   tar xzf "$tmp/$asset" -C "$tmp"

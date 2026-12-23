@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
 done
 
 if ! command -v tmux >/dev/null 2>&1 || ! tmux has-session -t "=$NAME" 2>/dev/null; then
-  echo "「$NAME」沒有在執行"
+  echo "「${NAME}」沒有在執行"
   exit 0
 fi
 
@@ -31,4 +31,4 @@ while [ $i -lt 50 ]; do
 done
 if [ $i -ge 50 ]; then echo "5 秒內沒有結束，強制關閉 session"; fi
 tmux kill-session -t "=$NAME" 2>/dev/null || true
-echo "已停止「$NAME」"
+echo "已停止「${NAME}」"
