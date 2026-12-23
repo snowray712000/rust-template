@@ -24,6 +24,7 @@ cargo test && cargo build --release && script/e2e-update.sh
 ./start.sh -y                              # 在 tmux 啟動，瀏覽器開 http://localhost:8090
 ```
 
+第一次用若出現 `command not found: cargo`，見下方〈開發 → 前置需求與常見問題〉。
 選項、背景服務、同步模板修正、修改模板的規則見 [TEMPLATE.md](TEMPLATE.md)。
 再來跟 AI 說專案獨有的功能就好，例如：「這個專案叫 app1，功能是 …」。
 
@@ -178,6 +179,21 @@ ssh -L 8090:localhost:8090 <server>
 頁面自動 reload。SSH 到 server 時可用 `rust-template update`。只支援公開 repo。
 
 ## 開發
+
+### 前置需求與常見問題
+
+- 需要 Rust（`cargo`）。只改前端時才需要 Node.js（`npm`）；用 `./start.sh` 才需要 tmux。
+- **`zsh: command not found: cargo`**（macOS 常見）：還沒裝 Rust，或剛裝好、這個終端機還沒載入。
+
+  ```bash
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # 安裝 Rust，全部選預設即可
+  . "$HOME/.cargo/env"                                              # 讓目前的終端機找得到 cargo（或直接關掉重開）
+  cargo --version                                                   # 有印出版本就成功
+  ```
+
+  已經裝過卻還是找不到：確認 `~/.cargo/bin` 在 PATH 裡（`echo $PATH`）。
+- macOS 編譯時出現找不到 `cc` / `linker`：執行 `xcode-select --install` 安裝命令列工具。
+- 沒有 tmux：`brew install tmux`（Ubuntu：`sudo apt install tmux`）。
 
 ```bash
 cargo run                          # 後端（debug，port 8089）
