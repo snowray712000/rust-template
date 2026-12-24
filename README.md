@@ -24,6 +24,7 @@ cargo test && cargo build --release && script/e2e-update.sh
 ./start.sh -y                              # 在 tmux 啟動，瀏覽器開 http://localhost:8090
 ```
 
+要放上 GitHub（建 repo、登入、第一次 push）見下方〈第一次推送到 GitHub〉。
 第一次用若出現 `command not found: cargo`，見下方〈開發 → 前置需求與常見問題〉。
 選項、背景服務、同步模板修正、修改模板的規則見 [TEMPLATE.md](TEMPLATE.md)。
 再來跟 AI 說專案獨有的功能就好，例如：「這個專案叫 app1，功能是 …」。
@@ -229,6 +230,88 @@ API：
 | `GET /api/update` | 查詢新版：`{current, latest, hasUpdate, canApply, url}` |
 | `POST /api/update` | 下載、替換、重啟（管理） |
 | `GET /ca.crt`、`GET /trust` | CA 憑證、匯入說明（HTTPS 時） |
+
+## 第一次推送到 GitHub
+
+`new-project.sh` 只做 `git init`（分支 `main`）並設好 `origin`，**不會 commit，也不會在 GitHub 上建 repo**。
+以下在專案目錄下做一次即可；1、3 是每台電腦做一次。
+
+### 1. 設定 git 身分（沒設定過才需要）
+
+```bash
+git config --global user.name "你的名字"
+git config --global user.email "you@example.com"    # 不想公開信箱可用 GitHub 設定頁 Emails 裡的 noreply 位址
+```
+
+### 2. commit
+
+```bash
+git add -A
+git commit -m "Initial commit"
+```
+
+### 3. 登入 GitHub（二選一）
+
+GitHub 不接受用帳號密碼 push。
+
+**方法 A：GitHub CLI（建議）**
+
+```bash
+sudo apt install gh        # macOS：brew install gh
+gh auth login              # 選 GitHub.com → HTTPS → Yes（讓 git 使用此登入）→ Login with a web browser
+```
+
+沒有畫面的機器（ssh）也可以：它會印一組代碼，在自己電腦的瀏覽器開 https://github.com/login/device 輸入。
+
+**方法 B：SSH 金鑰**
+
+```bash
+ssh-keygen -t ed25519 -C "you@example.com"     # 一路按 Enter 即可；已經有 ~/.ssh/id_ed25519 就跳過
+cat ~/.ssh/id_ed25519.pub                      # 整行貼到 https://github.com/settings/keys → New SSH key
+ssh -T git@github.com                          # 第一次問 fingerprint 回 yes；看到 "Hi <帳號>!" 就成功
+git remote set-url origin git@github.com:snowray712000/rust-template.git   # origin 改走 SSH
+```
+
+### 4. 在 GitHub 建同名的空 repo
+
+用了方法 A 可以直接下指令：
+
+```bash
+gh repo create snowray712000/rust-template --public
+```
+
+或在網頁開 https://github.com/new：
+
+- Repository name 填 `rust-template`（要和專案名稱一樣）。
+- 選 **Public**（安裝腳本與線上更新只支援公開 repo）。
+- **不要**勾 Add a README、.gitignore、license：repo 要是空的，否則第一次 push 會被拒絕。
+
+### 5. push
+
+```bash
+git remote -v                  # 確認 origin 指向 snowray712000/rust-template
+git push -u origin main        # -u 只需第一次，之後直接 git push
+```
+
+push 只是上傳程式碼，還不會發佈 Release；要發佈見下方〈發佈〉。
+
+### 常見錯誤
+
+| 訊息 | 原因與處理 |
+|---|---|
+| `src refspec main does not match any` | 還沒 commit（步驟 2），或分支不叫 `main`（`git branch -M main`） |
+| `Repository not found` | GitHub 上還沒建 repo、名稱或帳號打錯（`git remote -v`），或登入的是別的帳號（`gh auth status`） |
+| `Authentication failed` / `Permission denied (publickey)` | 步驟 3 沒完成 |
+| `rejected ... (fetch first)` | 建 repo 時勾了 README 之類：`git pull --rebase origin main` 解掉衝突後再 push |
+| `refusing to allow ... to create or update workflow` | 登入的權限不含 workflow：`gh auth refresh -s workflow`（用 token 的話要勾 `workflow`） |
+| `remote origin already exists` | 不用再 `git remote add`；要改網址用 `git remote set-url origin <網址>` |
+
+沒有 `origin`（例如用了 `--no-git`）時，先做：
+
+```bash
+git init -b main
+git remote add origin https://github.com/snowray712000/rust-template.git
+```
 
 ## 發佈
 
